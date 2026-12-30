@@ -3,9 +3,10 @@ import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 # گرفتن توکن از متغیرهای محیطی رندر (یا جایگذاری مستقیم توکن ربات)
-TOKEN = os.environ.get('TELEBOT_TOKEN', '
-8652789729:AAFy-Xg5ylOw2cNq5bkuxv5CZePbCrGOZao')
+TOKEN = os.environ.get('TELEBOT_TOKEN')
 bot = telebot.TeleBot(TOKEN)
+
+
 
 # تابع ساخت منوی اصلی کلیدهای شیشه‌ای (Inline)
 def main_menu():
