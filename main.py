@@ -1,10 +1,8 @@
-
 import os
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import telebot
 
-# وب‌سرور سبک برای راضی نگه داشتن رندر
 class DummyServer(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -16,10 +14,8 @@ def run_server():
     server = HTTPServer(("0.0.0.0", port), DummyServer)
     server.serve_forever()
 
-# اجرای سرور در پس‌زمینه
 threading.Thread(target=run_server, daemon=True).start()
 
-# اجرای ربات تلگرام
 TOKEN = os.getenv("BOT_TOKEN")
 
 if not TOKEN:
