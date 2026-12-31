@@ -4,230 +4,282 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 import telebot
 from telebot import types
 
-# سرور سلامت برای Render جهت جلوگیری از ارور پورت و تایم‌اوت
+# ---------------------------------------------------------
+# ۱. سرور سلامت برای پایدار ماندن روی رندر (Render Health Check)
+# ---------------------------------------------------------
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
-        self.send_header("Content-type", "text/plain; charset=utf-8")
+        self.send_header('Content-type', 'text/plain')
         self.end_headers()
-        self.wfile.write(b"Kadoochi Bot is running smoothly!")
-
-    def do_HEAD(self):
-        self.send_response(200)
-        self.end_headers()
+        self.wfile.write(b"Kadoochi Bot is alive and healthy!")
 
 def run_health_server():
     port = int(os.environ.get("PORT", 8080))
-    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
     server.serve_forever()
 
-# خواندن توکن از متغیرهای محیطی Render
+threading.Thread(target=run_health_server, daemon=True).start()
+
+# ---------------------------------------------------------
+# ۲. تنظیمات ربات و ادمین
+# ---------------------------------------------------------
 TOKEN = os.environ.get("TELEBOT_TOKEN")
+ADMIN_CHAT_ID = 329391970  # چت‌آیدی اختصاصی محمد جان
+
 if not TOKEN:
-    raise ValueError("TELEBOT_TOKEN یافت نشد! لطفاً در Environment رندر تنظیم کنید.")
+    raise ValueError("TELEBOT_TOKEN یافت نشد! لطفاً در متغیرهای رندر تنظیم کنید.")
 
-bot = telebot.TeleBot(TOKEN)
+bot = telebot.TeleBot(TOKEN, parse_mode="HTML")
 
-# داده‌های کاتالوگ موقت بر اساس مراجع (قیمت‌ها با احتساب ۳۰٪ سود محاسبه شده‌اند)
-CATALOG = {
-    "cat_intellectual": {
-        "title": "🧠 بازی‌های فکری و آموزشی (آوای باران)",
-        "desc": "تقویت تفکر منطقی، هوش هیجانی، حل مسئله و مهارت‌های ارتباطی",
-        "items": [
-            {
-                "id": "int_1",
-                "name": "بازی فکری شارک",
-                "age": "بالای ۶ سال",
-                "skills": "تفکر استراتژیک، تمرکز دیداری، تصمیم‌گیری سریع",
-                "ref_site": "آوای باران",
-                "base_price": 240000,
-                "final_price": 312000,
-            },
-            {
-                "id": "int_2",
-                "name": "مکعب‌های قصه‌گویی ۱ (نهالک)",
-                "age": "بالای ۵ سال",
-                "skills": "پرورش قوه تخیل، هوش کلامی، خلاقیت در داستان‌سرایی",
-                "ref_site": "آوای باران",
-                "base_price": 180000,
-                "final_price": 234000,
-            },
-            {
-                "id": "int_3",
-                "name": "کارت پازل آموزشی مشاغل جعبه‌ای",
-                "age": "۳ تا ۶ سال",
-                "skills": "شناخت محیط پیرامون، تقویت واژگان، دست‌ورزی و تطبیق",
-                "ref_site": "آوای باران",
-                "base_price": 110000,
-                "final_price": 143000,
-            }
-        ]
+# حافظه موقت برای جریان مشاوره و ثبت سفارش کاربران
+user_data = {}
+
+# ---------------------------------------------------------
+# ۳. بانک محصولات کادوچی (کاتالوگ اولیه و تست‌شده)
+# ---------------------------------------------------------
+PRODUCTS = {
+    # بازی‌های فکری و آموزشی
+    "fekri_1": {
+        "title": "بازی فکری شارک",
+        "category": "فکری و آموزشی",
+        "age": "۵ تا ۹ سال",
+        "price": 312000,
+        "desc": "تقویت تمرکز، تصمیم‌گیری سریع و مهارت‌های حل مسئله در قالب مسابقه‌ای جذاب."
     },
-    "cat_motor": {
-        "title": "🧩 بازی‌های ساختنی و حرکتی (آوای باران)",
-        "desc": "هماهنگی چشم و دست، درک علت و معلول و تقویت عضلات ظریف",
-        "items": [
-            {
-                "id": "mot_1",
-                "name": "کوبه ماهی سنجاقک",
-                "age": "۱ تا ۳ سال",
-                "skills": "تقویت عضلات دست، تخلیه هیجان، هماهنگی حسی-حرکتی",
-                "ref_site": "آوای باران",
-                "base_price": 160000,
-                "final_price": 208000,
-            },
-            {
-                "id": "mot_2",
-                "name": "برج قورباغه مهارتی",
-                "age": "۱ تا ۳ سال",
-                "skills": "شناخت رنگ‌ها و اندازه‌ها، توالی منطقی و تعقیب چشمی",
-                "ref_site": "آوای باران",
-                "base_price": 140000,
-                "final_price": 182000,
-            }
-        ]
+    "fekri_2": {
+        "title": "مکعب‌های قصه‌گویی",
+        "category": "فکری و آموزشی",
+        "age": "۴ تا ۱۰ سال",
+        "price": 195000,
+        "desc": "تقویت تخیل، مهارت کلامی، خلاقیت و گسترش دایره واژگان کودک."
     },
-    "cat_cars": {
-        "title": "🏎 ماشین، وسایل نقلیه و عروسک (پخش برادران)",
-        "desc": "تقویت هوش هیجانی، بازی نمادین و عکس‌العمل سریع",
-        "items": [
-            {
-                "id": "car_1",
-                "name": "ماشین آفرود کنترلی ۴ کانال",
-                "age": "بالای ۶ سال",
-                "skills": "جهت‌یابی، درک مکانیکی، تقویت واکنش سریع",
-                "ref_site": "پخش برادران",
-                "base_price": 750000,
-                "final_price": 975000,
-            },
-            {
-                "id": "car_2",
-                "name": "ست عروسک پولیشی نرم و ضدحساسیت",
-                "age": "همه سنین",
-                "skills": "تقویت حس همدلی، آرامش‌بخشی و هوش عاطفی",
-                "ref_site": "پخش برادران",
-                "base_price": 280000,
-                "final_price": 364000,
-            }
-        ]
+    "fekri_3": {
+        "title": "کوبه ماهی و بلز",
+        "category": "فکری و آموزشی",
+        "age": "۱ تا ۳ سال",
+        "price": 285000,
+        "desc": "تقویت هماهنگی چشم و دست و تحریک شنوایی و ریتم‌شناسی کودک."
     },
-    "cat_accessory": {
-        "title": "🧸 اکسسوری و اتاق کودک (نی‌نی‌لند)",
-        "desc": "آرامش محیط خواب، زیبایی اتاق و تجهیزات بهداشتی",
-        "items": [
-            {
-                "id": "acc_1",
-                "name": "چراغ خواب سیلیکونی طرح خرگوش میفی",
-                "age": "نوزاد تا کودک",
-                "skills": "کاهش ترس از تاریکی، ایجاد خواب آرام و امن",
-                "ref_site": "نی‌نی‌لند",
-                "base_price": 1625000,
-                "final_price": 2112500,
-            },
-            {
-                "id": "acc_2",
-                "name": "متر اندازه‌گیری قد طرح حیوانات جنگل",
-                "age": "۱ تا ۱۰ سال",
-                "skills": "ایجاد انگیزه رشد فردی و زیبایی بصری اتاق",
-                "ref_site": "نی‌نی‌لند",
-                "base_price": 1044000,
-                "final_price": 1357000,
-            }
-        ]
+    # اسباب‌بازی و ماشین
+    "toy_1": {
+        "title": "ماشین کنترلی افرود صخره‌نورد",
+        "category": "اسباب‌بازی و ماشین",
+        "age": "۶ تا ۱۲ سال",
+        "price": 850000,
+        "desc": "تقویت هوش حرکتی، دقت دیداری و هماهنگی دست و چشم در محیط‌های مختلف."
     },
-    "cat_books": {
-        "title": "📚 کتاب‌های کودک و مهارت زندگی (انتشارات نردبان)",
-        "desc": "آموزش مهارت‌های اجتماعی، کنترل هیجانات و سواد خواندن",
-        "items": [
-            {
-                "id": "bok_1",
-                "name": "مجموعه خیلی چیزها بلدم (۱۴ مهارت زندگی در ۷ کتاب)",
-                "age": "۳ سال به بالا",
-                "skills": "استقلال فردی، مسئولیت‌پذیری و کنترل احساسات",
-                "ref_site": "انتشارات نردبان",
-                "base_price": 980000,
-                "final_price": 1274000,
-            }
-        ]
+    "toy_2": {
+        "title": "عروسک پولیشی خرس مهربان",
+        "category": "اسباب‌بازی و ماشین",
+        "age": "همه سنین",
+        "price": 420000,
+        "desc": "فوق‌العاده نرم، ضدحساسیت، همبازی آرامش‌بخش و عالی برای رشد عاطفی کودک."
+    },
+    # اکسسوری و دکور اتاق
+    "acc_1": {
+        "title": "چراغ خواب میفی (سیلیکونی و شارژی)",
+        "category": "اکسسوری و دکور اتاق",
+        "age": "سیسمونی تا نوجوانی",
+        "price": 540000,
+        "desc": "نور ملایم، قابل لمس و تغییر رنگ، آرامش‌بخش برای خواب مستقل کودک."
+    },
+    # کتاب کودک
+    "book_1": {
+        "title": "مجموعه کتاب‌های مهارت‌های نردبان (۳ جلدی)",
+        "category": "کتاب و مهارت‌های زندگی",
+        "age": "۳ تا ۷ سال",
+        "price": 220000,
+        "desc": "آموزش همدلی، حل اختلاف و خودآگاهی از طریق داستان‌های مصور و جذاب."
     }
 }
 
-def get_main_menu_markup():
-    markup = types.InlineKeyboardMarkup(row_width=1)
-    btn1 = types.InlineKeyboardButton("🧠 بازی‌های فکری و آموزشی", callback_data="cat_intellectual")
-    btn2 = types.InlineKeyboardButton("🧩 بازی‌های ساختنی و حرکتی", callback_data="cat_motor")
-    btn3 = types.InlineKeyboardButton("🏎 ماشین کنترلی و عروسک", callback_data="cat_cars")
-    btn4 = types.InlineKeyboardButton("🧸 اکسسوری و اتاق کودک", callback_data="cat_accessory")
-    btn5 = types.InlineKeyboardButton("📚 کتاب کودک و مهارت زندگی", callback_data="cat_books")
-    btn_info = types.InlineKeyboardButton("📞 تماس و پشتیبانی کادوچی", callback_data="contact_info")
-    markup.add(btn1, btn2, btn3, btn4, btn5, btn_info)
-    return markup
-
-@bot.message_handler(commands=['start', 'help'])
+# ---------------------------------------------------------
+# ۴. دستور شروع و پیام خوش‌آمد رزا
+# ---------------------------------------------------------
+@bot.message_handler(commands=['start'])
 def send_welcome(message):
-    welcome_text = (
-        "سلام و درود! 🌸 به فروشگاه تخصصی کادوچی خوش آمدید.\n\n"
-        "ما بهترین هدایا و بازی‌های رشد‌محور کودکان را گلچین کرده‌ایم تا همراه رشد هوش و نشاط فرزند دلبندتان باشیم.\n\n"
-        "لطفاً یکی از دسته‌بندی‌های زیر را انتخاب کنید:"
-    )
-    bot.send_message(message.chat.id, welcome_text, reply_markup=get_main_menu_markup())
+    chat_id = message.chat.id
+    user_data[chat_id] = {}  # پاکسازی اطلاعات قبلی کاربر
 
-@bot.callback_query_handler(func=lambda call: True)
-def callback_handler(call):
-    if call.data == "main_menu":
-        bot.edit_message_text(
-            chat_id=call.message.chat.id,
-            message_id=call.message.message_id,
-            text="دسته‌بندی مورد نظر خود را انتخاب کنید:",
-            reply_markup=get_main_menu_markup()
-        )
-    elif call.data == "contact_info":
-        contact_text = (
-            "✨ پشتیبانی و سفارش اختصاصی کادوچی ✨\n\n"
-            "👤 آیدی پشتیبانی: @kadoochi_admin\n"
-            "📞 شماره تماس مستقیم: 02833992514\n\n"
-            "ساعات پاسخگویی: همه‌روزه از ۹ صبح تا ۹ شب"
+    text = (
+        "سلام! من <b>رزا</b> هستم، مشاور تخصصی هدیه در <b>کادوچی</b> 🎁✨\n\n"
+        "اینجا به شما کمک می‌کنم تا بر اساس سن، بودجه و علایق، "
+        "بهترین و ماندگارترین هدیه را برای فرزند دلبندتان انتخاب کنید.\n\n"
+        "برای شروع مشاوره، لطفاً <b>رده سنی</b> کودک را مشخص کنید:"
+    )
+
+    markup = types.InlineKeyboardMarkup(row_width=2)
+    markup.add(
+        types.InlineKeyboardButton("👶 زیر ۳ سال (نوپا)", callback_data="age_under3"),
+        types.InlineKeyboardButton("🧒 ۳ تا ۶ سال (پیش‌دبستانی)", callback_data="age_3to6"),
+        types.InlineKeyboardButton("👦 ۶ تا ۹ سال (دبستان)", callback_data="age_6to9"),
+        types.InlineKeyboardButton("🧑 بالای ۹ سال (نوجوان)", callback_data="age_over9")
+    )
+    bot.send_message(chat_id, text, reply_markup=markup)
+
+# ---------------------------------------------------------
+# ۵. هندلر مراحل مشاوره هوشمند (Wizard)
+# ---------------------------------------------------------
+@bot.callback_query_handler(func=lambda call: call.data.startswith("age_"))
+def handle_age_selection(call):
+    chat_id = call.message.chat.id
+    user_data.setdefault(chat_id, {})["age"] = call.data
+
+    bot.answer_callback_query(call.id)
+    text = "خیلی عالی! حالا بگویید بودجه مورد نظرتان برای هدیه در چه حدودیه؟ 💰"
+
+    markup = types.InlineKeyboardMarkup(row_width=1)
+    markup.add(
+        types.InlineKeyboardButton("تا ۳۰۰ هزار تومان", callback_data="budget_low"),
+        types.InlineKeyboardButton("۳۰۰ تا ۶۰۰ هزار تومان", callback_data="budget_mid"),
+        types.InlineKeyboardButton("بالای ۶۰۰ هزار تومان", callback_data="budget_high"),
+        types.InlineKeyboardButton("محدودیت بودجه ندارم (بهترین گزینه‌ها)", callback_data="budget_any")
+    )
+    bot.edit_message_text(text, chat_id=chat_id, message_id=call.message.message_id, reply_markup=markup)
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith("budget_"))
+def handle_budget_selection(call):
+    chat_id = call.message.chat.id
+    user_data.setdefault(chat_id, {})["budget"] = call.data
+
+    bot.answer_callback_query(call.id)
+    text = (
+        "عالیه! مشاوره آماده است 🌸\n\n"
+        "لطفاً انتخاب کنید ترجیح می‌دهید چه نوع هدیه‌ای را در ویترین مشاهده کنید؟"
+    )
+
+    markup = types.InlineKeyboardMarkup(row_width=1)
+    markup.add(
+        types.InlineKeyboardButton("🧩 بازی‌های فکری و آموزشی", callback_data="show_cat_fekri"),
+        types.InlineKeyboardButton("🚗 اسباب‌بازی و عروسک", callback_data="show_cat_toy"),
+        types.InlineKeyboardButton("🌙 چراغ خواب و اکسسوری اتاق", callback_data="show_cat_acc"),
+        types.InlineKeyboardButton("📚 کتاب‌های رشد و مهارت", callback_data="show_cat_book")
+    )
+    bot.edit_message_text(text, chat_id=chat_id, message_id=call.message.message_id, reply_markup=markup)
+
+# ---------------------------------------------------------
+# ۶. اتصال مستقیم به ویترین محصولات
+# ---------------------------------------------------------
+@bot.callback_query_handler(func=lambda call: call.data.startswith("show_cat_"))
+def show_products_of_category(call):
+    cat_key = call.data.replace("show_cat_", "")
+    bot.answer_callback_query(call.id)
+
+    # فیلتر کردن محصولات بر اساس دسته‌بندی انتخابی
+    category_map = {
+        "fekri": "فکری و آموزشی",
+        "toy": "اسباب‌بازی و ماشین",
+        "acc": "اکسسوری و دکور اتاق",
+        "book": "کتاب و مهارت‌های زندگی"
+    }
+    cat_name = category_map.get(cat_key, "")
+
+    matching_products = {pid: p for pid, p in PRODUCTS.items() if p["category"] == cat_name}
+
+    if not matching_products:
+        bot.send_message(call.message.chat.id, "در این دسته‌بندی در حال حاضر محصولی بارگذاری نشده است.")
+        return
+
+    bot.send_message(
+        call.message.chat.id,
+        f"🎁 <b>ویترین محصولات دسته‌بندی: {cat_name}</b>\n\nهر محصولی که مد نظرتان بود را انتخاب کنید تا مشخصات کامل و ثبت سفارش را ببینید:"
+    )
+
+    for pid, p in matching_products.items():
+        msg_text = (
+            f"🔹 <b>{p['title']}</b>\n"
+            f"🎯 رده سنی: {p['age']}\n"
+            f"💡 مزیت: {p['desc']}\n"
+            f"🏷 <b>قیمت نهایی: {p['price']:,} تومان</b>"
         )
         markup = types.InlineKeyboardMarkup()
-        markup.add(types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="main_menu"))
-        bot.edit_message_text(
-            chat_id=call.message.chat.id,
-            message_id=call.message.message_id,
-            text=contact_text,
-            reply_markup=markup
-        )
-    elif call.data in CATALOG:
-        category = CATALOG[call.data]
-        text_lines = [f"{category['title']}\n🎯 هدف رشد: {category['desc']}\n"]
-        text_lines.append("────────────────────")
-        
-        for item in category["items"]:
-            text_lines.append(f"🔹 {item['name']}")
-            text_lines.append(f"▫️ رده سنی: {item['age']}")
-            text_lines.append(f"▫️ مهارت‌های تقویتی: {item['skills']}")
-            text_lines.append(f"💰 قیمت کادوچی: {item['final_price']:,} تومان\n")
+        markup.add(types.InlineKeyboardButton(f"🛒 انتخاب و ثبت سفارش", callback_data=f"order_prod_{pid}"))
+        bot.send_message(call.message.chat.id, msg_text, reply_markup=markup)
 
-        text_lines.append("جهت ثبت سفارش یا دریافت مشاوره با پشتیبانی تماس بگیرید.")
-        
-        markup = types.InlineKeyboardMarkup(row_width=1)
-        markup.add(
-            types.InlineKeyboardButton("💬 ثبت سفارش در پشتیبانی", url="https://t.me/kadoochi_admin"),
-            types.InlineKeyboardButton("🔙 بازگشت به دسته‌ها", callback_data="main_menu")
-        )
-        
-        bot.edit_message_text(
-            chat_id=call.message.chat.id,
-            message_id=call.message.message_id,
-            text="\n".join(text_lines),
-            reply_markup=markup
-        )
+# ---------------------------------------------------------
+# ۷. ثبت سفارش و دریافت اطلاعات خریدار
+# ---------------------------------------------------------
+@bot.callback_query_handler(func=lambda call: call.data.startswith("order_prod_"))
+def start_order_process(call):
+    prod_id = call.data.replace("order_prod_", "")
+    product = PRODUCTS.get(prod_id)
 
+    if not product:
+        bot.answer_callback_query(call.id, "محصول یافت نشد.")
+        return
+
+    chat_id = call.message.chat.id
+    user_data.setdefault(chat_id, {})
+    user_data[chat_id]["ordering_product"] = product
+    user_data[chat_id]["order_step"] = "waiting_for_name"
+
+    bot.answer_callback_query(call.id)
+    text = (
+        f"شما محصول <b>{product['title']}</b> (مبلغ: {product['price']:,} تومان) را انتخاب کردید 🌸\n\n"
+        "برای ثبت نهایی سفارش، لطفاً <b>نام و نام خانوادگی خود</b> را بنویسید و ارسال کنید:"
+    )
+    bot.send_message(chat_id, text)
+
+# دریافت مشخصات مرحله‌به‌مرحله به صورت متنی
+@bot.message_handler(func=lambda m: user_data.get(m.chat.id, {}).get("order_step") is not None)
+def handle_order_inputs(message):
+    chat_id = message.chat.id
+    step = user_data[chat_id].get("order_step")
+
+    if step == "waiting_for_name":
+        user_data[chat_id]["buyer_name"] = message.text.strip()
+        user_data[chat_id]["order_step"] = "waiting_for_phone"
+        bot.send_message(chat_id, "متشکرم! لطفاً <b>شماره تماس</b> همراه خود را جهت هماهنگی بفرستید:")
+
+    elif step == "waiting_for_phone":
+        user_data[chat_id]["buyer_phone"] = message.text.strip()
+        user_data[chat_id]["order_step"] = "waiting_for_address"
+        bot.send_message(chat_id, "عالیه! در نهایت لطفاً <b>شهر و آدرس پستی دقیق</b> جهت ارسال را بنویسید:")
+
+    elif step == "waiting_for_address":
+        user_data[chat_id]["buyer_address"] = message.text.strip()
+        user_data[chat_id]["order_step"] = None  # پایان دریافت ورودی‌ها
+
+        prod = user_data[chat_id]["ordering_product"]
+        name = user_data[chat_id]["buyer_name"]
+        phone = user_data[chat_id]["buyer_phone"]
+        address = user_data[chat_id]["buyer_address"]
+        username = f"@{message.from_user.username}" if message.from_user.username else "ندارد"
+
+        # پیام تایید برای مشتری
+        confirm_text = (
+            "🎉 <b>سفارش شما با موفقیت در کادوچی ثبت شد!</b>\n\n"
+            f"📦 <b>محصول:</b> {prod['title']}\n"
+            f"💰 <b>مبلغ قابل پرداخت:</b> {prod['price']:,} تومان\n"
+            f"👤 <b>نام تحویل‌گیرنده:</b> {name}\n"
+            f"📱 <b>شماره تماس:</b> {phone}\n"
+            f"📍 <b>آدرس:</b> {address}\n\n"
+            "پشتیبانی کادوچی به زودی جهت هماهنگی نهایی و ارسال بسته با شما تماس خواهد گرفت. سپاس از اعتماد شما 🌸"
+        )
+        bot.send_message(chat_id, confirm_text)
+
+        # ارسال در لحظه برای ادمین (محمد جان)
+        admin_alert = (
+            "🔔 <b>سفارش جدید در کادوچی دریافت شد!</b>\n"
+            "━━━━━━━━━━━━━━━\n"
+            f"📦 <b>محصول:</b> {prod['title']}\n"
+            f"💵 <b>مبلغ:</b> {prod['price']:,} تومان\n"
+            f"👤 <b>مشتری:</b> {name} ({username})\n"
+            f"📱 <b>شماره تماس:</b> <code>{phone}</code>\n"
+            f"📍 <b>آدرس:</b> {address}\n"
+            f"🆔 <b>شناسه کاربر:</b> <code>{chat_id}</code>\n"
+            "━━━━━━━━━━━━━━━\n"
+            " لطفاً جهت تایید فاکتور و ارسال سفارش با مشتری هماهنگ کنید."
+        )
+        try:
+            bot.send_message(ADMIN_CHAT_ID, admin_alert)
+        except Exception as e:
+            print(f"Error sending to admin: {e}")
+
+# ---------------------------------------------------------
+# ۸. اجرای Polling
+# ---------------------------------------------------------
 if __name__ == "__main__":
-    # اجرای وب‌سرور لیسنر در پس‌زمینه
-    server_thread = threading.Thread(target=run_health_server, daemon=True)
-    server_thread.start()
-    print("Health check server started on port 8080.")
-
-    # اجرای پولینگ تلگرام
-    print("Kadoochi bot polling started...")
+    print("Kadoochi Bot is running...")
     bot.infinity_polling(skip_pending=True)
