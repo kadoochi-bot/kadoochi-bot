@@ -32,15 +32,16 @@ if not TOKEN:
 
 bot = telebot.TeleBot(TOKEN, parse_mode="HTML")
 
-# اطلاعات حساب جهت واریز
+# اطلاعات حساب جهت واریز و هزینه ارسال
 CARD_NUMBER = "5041721047184594"
 CARD_HOLDER = "محمد حسن هادی"
+SHIPPING_COST = 50000  # هزینه ثابت ارسال (تومان)
 
 # حافظه موقت
 user_data = {}
 
 # ---------------------------------------------------------
-# ۳. بانک محصولات همراه با لینک تصویر
+# ۳. بانک محصولات همراه با لینک تصویر معتبر
 # ---------------------------------------------------------
 PRODUCTS = {
     "acc_1": {
@@ -48,7 +49,7 @@ PRODUCTS = {
         "category": "اکسسوری و دکور اتاق",
         "age": "سیسمونی تا نوجوانی",
         "price": 540000,
-        "image": "https://niniland-shop.com/wp-content/uploads/2023/10/miffy-night-light.jpg",
+        "image": "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?q=80&w=600&auto=format&fit=crop",
         "desc": "نور ملایم، قابل لمس و تغییر رنگ، آرامش‌بخش برای خواب مستقل کودک."
     },
     "fekri_1": {
@@ -56,7 +57,7 @@ PRODUCTS = {
         "category": "فکری و آموزشی",
         "age": "۵ تا ۹ سال",
         "price": 312000,
-        "image": "https://fekragame.com/wp-content/uploads/2021/04/shark-game.jpg",
+        "image": "https://images.unsplash.com/photo-1610890716171-6b1bb98ffd09?q=80&w=600&auto=format&fit=crop",
         "desc": "تقویت تمرکز، تصمیم‌گیری سریع و مهارت‌های حل مسئله در قالب مسابقه‌ای جذاب."
     },
     "fekri_2": {
@@ -64,7 +65,7 @@ PRODUCTS = {
         "category": "فکری و آموزشی",
         "age": "۴ تا ۱۰ سال",
         "price": 195000,
-        "image": "https://fekragame.com/wp-content/uploads/2021/05/story-cubes.jpg",
+        "image": "https://images.unsplash.com/photo-1587654780291-39c9404d746b?q=80&w=600&auto=format&fit=crop",
         "desc": "تقویت تخیل، مهارت کلامی، خلاقیت و گسترش دایره واژگان کودک."
     },
     "toy_1": {
@@ -72,7 +73,7 @@ PRODUCTS = {
         "category": "اسباب‌بازی و ماشین",
         "age": "۶ تا ۱۲ سال",
         "price": 850000,
-        "image": "https://baradarantoy.ir/wp-content/uploads/2022/11/rc-car-rock-crawler.jpg",
+        "image": "https://images.unsplash.com/photo-1594787318286-3d835c1d207f?q=80&w=600&auto=format&fit=crop",
         "desc": "تقویت هوش حرکتی، دقت دیداری و هماهنگی دست و چشم در محیط‌های مختلف."
     },
     "book_1": {
@@ -80,7 +81,7 @@ PRODUCTS = {
         "category": "کتاب و مهارت‌های زندگی",
         "age": "۳ تا ۷ سال",
         "price": 220000,
-        "image": "https://entesharat.com/wp-content/uploads/2022/08/nardeban-skills.jpg",
+        "image": "https://images.unsplash.com/photo-1512820790803-83ca734da794?q=80&w=600&auto=format&fit=crop",
         "desc": "آموزش همدلی، حل اختلاف و خودآگاهی از طریق داستان‌های مصور و جذاب."
     }
 }
@@ -145,7 +146,7 @@ def handle_budget_selection(call):
     bot.edit_message_text(text, chat_id=chat_id, message_id=call.message.message_id, reply_markup=markup)
 
 # ---------------------------------------------------------
-# ۶. نمایش ویترین با «عکس» و مشخصات کامل
+# ۶. نمایش ویترین با عکس و مشخصات کامل
 # ---------------------------------------------------------
 @bot.callback_query_handler(func=lambda call: call.data.startswith("show_cat_"))
 def show_products_of_category(call):
@@ -172,7 +173,7 @@ def show_products_of_category(call):
             f"🔹 <b>{p['title']}</b>\n"
             f"🎯 رده سنی: {p['age']}\n"
             f"💡 کاربرد: {p['desc']}\n\n"
-            f"🏷 <b>قیمت: {p['price']:,} تومان</b>"
+            f"🏷 <b>قیمت کالا: {p['price']:,} تومان</b>"
         )
         markup = types.InlineKeyboardMarkup()
         markup.add(types.InlineKeyboardButton("🛒 انتخاب و ثبت سفارش", callback_data=f"order_prod_{pid}"))
@@ -183,7 +184,7 @@ def show_products_of_category(call):
             bot.send_message(call.message.chat.id, caption, reply_markup=markup)
 
 # ---------------------------------------------------------
-# ۷. فرآیند ثبت سفارش، صدور شماره کارت و دریافت فیش
+# ۷. فرآیند ثبت سفارش، صدور پیش‌فاکتور با هزینه ارسال و دریافت فیش
 # ---------------------------------------------------------
 @bot.callback_query_handler(func=lambda call: call.data.startswith("order_prod_"))
 def start_order_process(call):
@@ -226,17 +227,23 @@ def handle_text_order_inputs(message):
         user_data[chat_id]["order_step"] = "waiting_for_receipt"
 
         prod = user_data[chat_id]["ordering_product"]
+        total_price = prod['price'] + SHIPPING_COST
+
+        # ذخیره مبلغ کل برای تطبیق‌های بعدی
+        user_data[chat_id]["total_price"] = total_price
 
         invoice_text = (
-            "📋 <b>پیش‌فاکتور نهایی سفارش:</b>\n"
+            "📋 <b>پیش‌فاکتور نهایی سفارش کادوچی:</b>\n"
             "━━━━━━━━━━━━━━━\n"
             f"🎁 <b>محصول:</b> {prod['title']}\n"
-            f"💳 <b>مبلغ قابل پرداخت:</b> <code>{prod['price']:,}</code> تومان\n\n"
+            f"🏷 <b>قیمت کالا:</b> <code>{prod['price']:,}</code> تومان\n"
+            f"📦 <b>هزینه ارسال پستی:</b> <code>{SHIPPING_COST:,}</code> تومان\n"
+            f"💰 <b>مبلغ قابل پرداخت (مجموع):</b> <code>{total_price:,}</code> تومان\n\n"
             "🏦 <b>اطلاعات پرداخت:</b>\n"
             f"شماره کارت: <code>{CARD_NUMBER}</code>\n"
             f"به نام: <b>{CARD_HOLDER}</b> (بانک رسالت)\n"
             "━━━━━━━━━━━━━━━\n"
-            "📸 لطفاً پس از واریز، <b>تصویر فیش یا رسید پرداخت</b> را در همین چت ارسال فرمایید تا سفارش شما نهایی شود."
+            "📸 لطفاً مبلغ فوق را واریز کرده و <b>تصویر فیش یا رسید پرداخت</b> را در همین چت ارسال فرمایید تا سفارش شما تأیید و ثبت نهایی شود."
         )
         bot.send_message(chat_id, invoice_text)
 
@@ -251,25 +258,28 @@ def handle_receipt_photo(message):
     name = user_data[chat_id]["buyer_name"]
     phone = user_data[chat_id]["buyer_phone"]
     address = user_data[chat_id]["buyer_address"]
+    total_price = user_data[chat_id].get("total_price", prod['price'] + SHIPPING_COST)
     username = f"@{message.from_user.username}" if message.from_user.username else "ندارد"
 
     bot.send_message(
         chat_id,
-        "✅ <b>فیش پرداختی شما دریافت شد!</b>\n\n"
-        "همکاران ما در کادوچی پس از بررسی، پیامک تأیید ارسال و کد رهگیری پستی را خدمتتان ارسال خواهند کرد. ممنون از اعتماد شما 🌸"
+        "✅ <b>فیش پرداختی شما با موفقیت دریافت شد!</b>\n\n"
+        "همکاران ما در کادوچی مبلغ فیش را با فاکتور مطابقت داده و پس از تأیید، پیامک ثبت سفارش و کد رهگیری پستی را خدمتتان ارسال خواهند کرد. ممنون از اعتماد شما 🌸"
     )
 
     admin_caption = (
         "🔔 <b>سفارش جدید پرداخت‌شده در کادوچی!</b>\n"
         "━━━━━━━━━━━━━━━\n"
         f"📦 <b>محصول:</b> {prod['title']}\n"
-        f"💰 <b>مبلغ:</b> {prod['price']:,} تومان\n"
+        f"🏷 <b>قیمت کالا:</b> {prod['price']:,} تومان\n"
+        f"📦 <b>هزینه ارسال:</b> {SHIPPING_COST:,} تومان\n"
+        f"💰 <b>مبلغ کل فاکتور:</b> <code>{total_price:,} تومان</code>\n"
         f"👤 <b>مشتری:</b> {name} ({username})\n"
         f"📱 <b>شماره تماس:</b> <code>{phone}</code>\n"
         f"📍 <b>آدرس:</b> {address}\n"
         f"🆔 <b>شناسه تلگرام مشتری:</b> <code>{chat_id}</code>\n"
         "━━━━━━━━━━━━━━━\n"
-        "📌 تصویر فیش واریزی در بالا پیوست شده است."
+        "📌 لطفاً فیش بالا را با مبلغ کل بررسی و تأیید فرمایید."
     )
     try:
         bot.send_photo(ADMIN_CHAT_ID, file_id, caption=admin_caption)
@@ -280,5 +290,5 @@ def handle_receipt_photo(message):
 # ۸. اجرای دائمی ربات
 # ---------------------------------------------------------
 if __name__ == "__main__":
-    print("Kadoochi Bot is running with image & payment support...")
+    print("Kadoochi Bot is running with enhanced invoice & shipping support...")
     bot.infinity_polling(skip_pending=True)
