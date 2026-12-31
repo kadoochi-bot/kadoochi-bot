@@ -1,4 +1,6 @@
 import os
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
 import telebot
 from telebot import types
 
@@ -8,6 +10,18 @@ if not TOKEN:
 
 bot = telebot.TeleBot(TOKEN)
 
+# سرور ساختگی برای تایید سلامت در رندر
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+def run_health_server():
+    port = int(os.environ.get("PORT", 8080))
+    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+    server.serve_forever()
+
 # ۱. منوی اصلی
 def main_menu_keyboard():
     keyboard = types.InlineKeyboardMarkup(row_width=2)
@@ -16,169 +30,159 @@ def main_menu_keyboard():
     b3 = types.InlineKeyboardButton("📞 تماس و سفارش", callback_data="support")
     b4 = types.InlineKeyboardButton("ℹ️ درباره کادوچی", callback_data="about")
     keyboard.add(b1)
-    keyboard.add(b2, b4)
-    keyboard.add(b3)
-    return keyboard
-
-# ۲. انتخاب مناسبت
-def occ_keyboard():
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
-    o1 = types.InlineKeyboardButton("🎂 جشن تولد", callback_data="occ:birthday")
-    o2 = types.InlineKeyboardButton("🎒 هدیه مدرسه و تشویقی", callback_data="occ:school")
-    o3 = types.InlineKeyboardButton("🍼 سیسمونی و نوزادی", callback_data="occ:baby")
-    o4 = types.InlineKeyboardButton("✨ مناسبت‌های دیگر", callback_data="occ:general")
-    back = types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main")
-    keyboard.add(o1, o2)
-    keyboard.add(o3, o4)
-    keyboard.add(back)
-    return keyboard
-
-# ۳. انتخاب نسبت و جنسیت
-def rel_keyboard(occ_code):
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
-    r1 = types.InlineKeyboardButton("👦 آقا پسرم", callback_data=f"rel:boy:{occ_code}")
-    r2 = types.InlineKeyboardButton("👧 دختر خانم گلم", callback_data=f"rel:girl:{occ_code}")
-    r3 = types.InlineKeyboardButton("👶 نوزاد گل (پسر/دختر)", callback_data=f"rel:baby_gen:{occ_code}")
-    r4 = types.InlineKeyboardButton("👵 نوه عزیزم", callback_data=f"rel:grandchild:{occ_code}")
-    r5 = types.InlineKeyboardButton("🌸 خواهرزاده / برادرزاده", callback_data=f"rel:niece_nephew:{occ_code}")
-    r6 = types.InlineKeyboardButton("💖 فرزند دوست / همسایه", callback_data=f"rel:friend:{occ_code}")
-    back = types.InlineKeyboardButton("🔙 مرحله قبل (مناسبت)", callback_data="flow_start")
-    keyboard.add(r1, r2)
-    keyboard.add(r3, r4)
-    keyboard.add(r5, r6)
-    keyboard.add(back)
-    return keyboard
-
-# ۴. انتخاب رده سنی
-def age_keyboard(occ_code, rel_code):
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
-    a1 = types.InlineKeyboardButton("🍼 ۰ تا ۱ سال", callback_data=f"age:0_1:{occ_code}:{rel_code}")
-    a2 = types.InlineKeyboardButton("🧸 ۱ تا ۳ سال", callback_data=f"age:1_3:{occ_code}:{rel_code}")
-    a3 = types.InlineKeyboardButton("🎨 ۳ تا ۶ سال", callback_data=f"age:3_6:{occ_code}:{rel_code}")
-    a4 = types.InlineKeyboardButton("🧩 ۶ تا ۱۰ سال", callback_data=f"age:6_10:{occ_code}:{rel_code}")
-    a5 = types.InlineKeyboardButton("🚀 بالای ۱۰ سال", callback_data=f"age:10_plus:{occ_code}:{rel_code}")
-    back = types.InlineKeyboardButton("🔙 مرحله قبل (نسبت)", callback_data=f"occ:{occ_code}")
-    keyboard.add(a1, a2)
-    keyboard.add(a3, a4)
-    keyboard.add(a5)
-    keyboard.add(back)
-    return keyboard
-
-# ۵. انتخاب سبک هدیه
-def style_keyboard(occ_code, rel_code, age_code):
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
-    s1 = types.InlineKeyboardButton("🎓 آموزشی و فکری", callback_data=f"sty:edu:{occ_code}:{rel_code}:{age_code}")
-    s2 = types.InlineKeyboardButton("🎪 اسباب‌بازی و سرگرمی", callback_data=f"sty:fun:{occ_code}:{rel_code}:{age_code}")
-    s3 = types.InlineKeyboardButton("🦄 فانتزی و کیوت", callback_data=f"sty:fantasy:{occ_code}:{rel_code}:{age_code}")
-    s4 = types.InlineKeyboardButton("⚽️ ورزشی و پرتحرک", callback_data=f"sty:sport:{occ_code}:{rel_code}:{age_code}")
-    s5 = types.InlineKeyboardButton("👕 لباس و پوشاک", callback_data=f"sty:clothes:{occ_code}:{rel_code}:{age_code}")
-    s6 = types.InlineKeyboardButton("💳 کارت هدیه کادوچی", callback_data=f"sty:giftcard:{occ_code}:{rel_code}:{age_code}")
-    back = types.InlineKeyboardButton("🔙 مرحله قبل (سن)", callback_data=f"rel:{rel_code}:{occ_code}")
-    keyboard.add(s1, s2)
-    keyboard.add(s3, s4)
-    keyboard.add(s5, s6)
-    keyboard.add(back)
-    return keyboard
-
-# ۶. انتخاب بودجه
-def budget_keyboard(occ_code, rel_code, age_code, style_code):
-    keyboard = types.InlineKeyboardMarkup(row_width=2)
-    b1 = types.InlineKeyboardButton("💰 زیر ۳۰۰ هزار تومان", callback_data=f"bud:u300:{occ_code}:{rel_code}:{age_code}:{style_code}")
-    b2 = types.InlineKeyboardButton("💰 ۳۰۰ تا ۷۰۰ هزار تومان", callback_data=f"bud:300_700:{occ_code}:{rel_code}:{age_code}:{style_code}")
-    b3 = types.InlineKeyboardButton("💰 ۷۰۰ تا ۱ میلیون", callback_data=f"bud:700_1m:{occ_code}:{rel_code}:{age_code}:{style_code}")
-    b4 = types.InlineKeyboardButton("💰 ۱ تا ۲ میلیون", callback_data=f"bud:1m_2m:{occ_code}:{rel_code}:{age_code}:{style_code}")
-    b5 = types.InlineKeyboardButton("💎 بالای ۲ میلیون تومان", callback_data=f"bud:a2m:{occ_code}:{rel_code}:{age_code}:{style_code}")
-    back = types.InlineKeyboardButton("🔙 مرحله قبل (سبک)", callback_data=f"age:{age_code}:{occ_code}:{rel_code}")
-    keyboard.add(b1)
     keyboard.add(b2, b3)
-    keyboard.add(b4, b5)
-    keyboard.add(back)
+    keyboard.add(b4)
     return keyboard
 
-# دستور استارت
 @bot.message_handler(commands=['start'])
-def handle_start(message):
+def send_welcome(message):
     text = (
-        "سلام دوست مهربونم! به **کادوچی** خوش اومدی 🎁✨\n\n"
+        "سلام دوست مهربونم! به کادوچی خوش اومدی ✨🎁\n\n"
         "من اینجام تا با چند تا سوال ساده و متناسب با بودجه‌ت، بهترین کادو رو بهت معرفی کنم.\n\n"
         "بریم شروع کنیم؟ 👇"
     )
-    bot.send_message(message.chat.id, text, reply_markup=main_menu_keyboard(), parse_mode="Markdown")
+    bot.send_message(message.chat.id, text, reply_markup=main_menu_keyboard())
 
-# احوال‌پرسی و پیام‌های متنی
-@bot.message_handler(func=lambda msg: True)
-def handle_text(message):
-    text = message.text.strip().lower()
-    if any(w in text for w in ['سلام', 'درود', 'صبح بخیر', 'عصر بخیر']):
-        bot.send_message(message.chat.id, "سلام و درود به روی ماهت! روزت سرشار از شادی و برکت باشه ❤️\nبرای انتخاب کادو روی دکمه زیر بزن:", reply_markup=main_menu_keyboard())
-    elif any(w in text for w in ['خوبی', 'چطوری', 'چه خبر']):
-        bot.send_message(message.chat.id, "قربونت برم، من عالی‌ام و پرانرژی! آماده‌ای با هم یه کادوی فوق‌العاده انتخاب کنیم؟ 🌸", reply_markup=main_menu_keyboard())
-    else:
-        bot.send_message(message.chat.id, "پیام زیبای شما دریافت شد ✨\nلطفاً از دکمه‌های زیر برای انتخاب هدیه استفاده کنید:", reply_markup=main_menu_keyboard())
-
-# هندلر کلیک دکمه‌ها
+# هندلر کلیک روی دکمه‌ها
 @bot.callback_query_handler(func=lambda call: True)
-def handle_callbacks(call):
+def callback_inline(call):
     data = call.data
 
     if data == "back_to_main":
-        bot.edit_message_text("منوی اصلی کادوچی: 🎁", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=main_menu_keyboard())
+        text = "به منوی اصلی کادوچی خوش اومدی! چطور می‌تونم کمکت کنم؟"
+        bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=main_menu_keyboard())
 
+    # شروع انتخاب کادو: گام ۱ (مناسبت)
     elif data == "flow_start":
-        bot.edit_message_text("مناسبت این هدیه زیبا چیه؟ 🎉👇", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=occ_keyboard())
+        kb = types.InlineKeyboardMarkup(row_width=2)
+        b1 = types.InlineKeyboardButton("🎂 جشن تولد", callback_data="occ_birthday")
+        b2 = types.InlineKeyboardButton("🎒 هدیه مدرسه و تشویقی", callback_data="occ_school")
+        b3 = types.InlineKeyboardButton("🍼 سیسمونی و نوزادی", callback_data="occ_baby")
+        b4 = types.InlineKeyboardButton("✨ مناسبت‌های دیگر", callback_data="occ_other")
+        back = types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main")
+        kb.add(b1, b2)
+        kb.add(b3, b4)
+        kb.add(back)
+        bot.edit_message_text("مناسبت این هدیه زیبا چیه؟ 🎉", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
 
-    elif data.startswith("occ:"):
-        occ_code = data.split(":")[1]
-        bot.edit_message_text("این هدیه قشنگ رو برای کدوم عزیزت می‌خوای تهیه کنی؟ ❤️", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=rel_keyboard(occ_code))
+    # گام ۲: دریافت‌کننده
+    elif data.startswith("occ_"):
+        kb = types.InlineKeyboardMarkup(row_width=2)
+        b1 = types.InlineKeyboardButton("👦 گل‌پسر", callback_data="rec_boy")
+        b2 = types.InlineKeyboardButton("👧 دختر نازم", callback_data="rec_girl")
+        b3 = types.InlineKeyboardButton("👶 نوزاد", callback_data="rec_infant")
+        b4 = types.InlineKeyboardButton("🎁 فرقی نداره / مشترک", callback_data="rec_any")
+        back = types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main")
+        kb.add(b1, b2)
+        kb.add(b3, b4)
+        kb.add(back)
+        bot.edit_message_text("این کادوی قشنگ رو برای کی می‌خوای بگیری؟ 🎈", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
 
-    elif data.startswith("rel:"):
-        _, rel_code, occ_code = data.split(":")
-        bot.edit_message_text("خدا حفظش کنه! دلبندتون توی چه رده سنی هست؟ 👶👇", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=age_keyboard(occ_code, rel_code))
+    # گام ۳: رده سنی
+    elif data.startswith("rec_"):
+        kb = types.InlineKeyboardMarkup(row_width=2)
+        b1 = types.InlineKeyboardButton("🍼 ۰ تا ۱ سال (نوزادی)", callback_data="age_0_1")
+        b2 = types.InlineKeyboardButton("🧸 ۱ تا ۳ سال (نوپا)", callback_data="age_1_3")
+        b3 = types.InlineKeyboardButton("🎨 ۳ تا ۶ سال (خردسال)", callback_data="age_3_6")
+        b4 = types.InlineKeyboardButton("🚀 ۶ تا ۱۰ سال (کودک)", callback_data="age_6_10")
+        b5 = types.InlineKeyboardButton("🎧 ۱۰ سال به بالا (نوجوان)", callback_data="age_10_plus")
+        back = types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main")
+        kb.add(b1, b2)
+        kb.add(b3, b4)
+        kb.add(b5)
+        kb.add(back)
+        bot.edit_message_text("سن گل‌مون چقدره؟ 🎂", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
 
-    elif data.startswith("age:"):
-        _, age_code, occ_code, rel_code = data.split(":")
-        bot.edit_message_text("عالیه! دوست داری سبک هدیه بیشتر چطور باشه؟ 🎨👇", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=style_keyboard(occ_code, rel_code, age_code))
+    # گام ۴: سبک هدیه
+    elif data.startswith("age_"):
+        kb = types.InlineKeyboardMarkup(row_width=2)
+        b1 = types.InlineKeyboardButton("🧩 بازی فکری و آموزشی", callback_data="sty_edu")
+        b2 = types.InlineKeyboardButton("🚗 اسباب‌بازی و سرگرمی", callback_data="sty_toy")
+        b3 = types.InlineKeyboardButton("💡 چراغ‌خواب و فانتزی", callback_data="sty_room")
+        b4 = types.InlineKeyboardButton("👕 لباس و پوشاک شیک", callback_data="sty_cloth")
+        back = types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main")
+        kb.add(b1, b2)
+        kb.add(b3, b4)
+        kb.add(back)
+        bot.edit_message_text("دوست داری هدیه‌ت تو چه سبکی باشه؟ 🎯", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
 
-    elif data.startswith("sty:"):
-        _, style_code, occ_code, rel_code, age_code = data.split(":")
-        bot.edit_message_text("خیلی هم عالی! چقدر می‌خوای براش هزینه کنی؟ 💰👇", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=budget_keyboard(occ_code, rel_code, age_code, style_code))
+    # گام ۵: بودجه
+    elif data.startswith("sty_"):
+        kb = types.InlineKeyboardMarkup(row_width=2)
+        b1 = types.InlineKeyboardButton("💰 تا ۳۰۰ هزار تومان", callback_data="bud_300")
+        b2 = types.InlineKeyboardButton("💰 ۳۰۰ تا ۷۰۰ هزار تومان", callback_data="bud_700")
+        b3 = types.InlineKeyboardButton("💰 ۷۰۰ تا ۱.۵ میلیون", callback_data="bud_1500")
+        b4 = types.InlineKeyboardButton("💎 بالای ۱.۵ میلیون تومان", callback_data="bud_max")
+        back = types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main")
+        kb.add(b1, b2)
+        kb.add(b3, b4)
+        kb.add(back)
+        bot.edit_message_text("حدود بودجه‌ت برای این هدیه چقدره؟ 💳", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
 
-    elif data.startswith("bud:"):
-        _, bud_code, occ_code, rel_code, age_code, style_code = data.split(":")
-        
-        tips = {
-            "u300": "• کتاب داستان تعاملی و برجسته\n• بازی کارتی فکری و تقویت تمرکز\n• جوراب و اکسسوری فانتزی\n• ست خمیر بازی یا رنگ‌آمیزی استاندارد",
-            "300_700": "• پازل چوبی مگنتی و برج هوش\n• ست ماشین‌های نشکن یا فیگور شخصیت‌ها\n• چراغ خواب فانتزی سیلیکونی\n• لباس و تیشرت پنبه‌ای با طرح جذاب",
-            "700_1m": "• ست لگو و ساختنی چندصد تکه برند\n• ماشین کنترلی شارژی آفرود\n• عروسک پولیشی وارداتی ضدحساسیت\n• ست کامل اسباب‌بازی مشاغل (پزشکی، آشپزی)",
-            "1m_2m": "• اسکوتر چراغ‌دار تاشو با ست ایمنی\n• کیت آزمایشگاهی و میکروسکوپ نوجوان\n• چراغ‌خواب فضانورد کهکشانی پروژکتوری\n• ست لباس مجلسی شیک",
-            "a2m": "• کوادکوپتر دوربین‌دار نوجوان\n• کنسول بازی پرتابل و گیم‌پد حرفه‌ای\n• تلسکوپ نجومی باکیفیت\n• پک هدیه لوکس VIP کادوچی با بسته‌بندی نفیس"
-        }
-        
-        selected_tips = tips.get(bud_code, tips["300_700"])
-        
+    # نتیجه نهایی
+    elif data.startswith("bud_"):
         res = (
-            "🎯 **پیشنهادهای طلایی کادوچی برای شما:**\n\n"
-            f"{selected_tips}\n\n"
-            "━━━━━━━━━━━━━━\n"
-            "✨ کلیه بسته‌ها شامل **کادوپیچی رایگان + کارت تبریک اختصاصی** هستند.\n"
+            "🎯 پیشنهادهای طلایی کادوچی برای شما:\n\n"
+            "• پازل چوبی مگنتی و برج هوش (تقویت تمرکز و هوش فضایی)\n"
+            "• ست ماشین‌های نشکن یا فیگورهای جذاب (هماهنگی دست و چشم)\n"
+            "• چراغ خواب فانتزی سیلیکونی (خواب آرام و بدون استرس)\n"
+            "• ست بازی فکری تعاملی (پرورش خلاقیت و مهارت کلامی)\n\n"
+            "──────────────────\n"
+            "✨ کلیه بسته‌ها شامل کادوپیچی رایگان + کارت تبریک اختصاصی هستند.\n"
             "برای مشاهده عکس مدل‌ها و ثبت سفارش، با ما در ارتباط باشید:"
         )
-        
-        fin_kb = types.InlineKeyboardMarkup()
-        fin_kb.add(types.InlineKeyboardButton("💬 ثبت سفارش و دیدن عکس‌ها در تلگرام", callback_data="support"))
-        fin_kb.add(types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main"))
-        
-        bot.edit_message_text(res, chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=fin_kb, parse_mode="Markdown")
+        fin_kb = types.InlineKeyboardMarkup(row_width=1)
+        b_order = types.InlineKeyboardButton("💬 ثبت سفارش و دیدن عکس‌ها در تلگرام", url="https://t.me/kadoochi_admin")
+        b_back = types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main")
+        fin_kb.add(b_order, b_back)
+        bot.edit_message_text(res, chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=fin_kb)
 
+    # دکمه راهنمای سنین
     elif data == "guide_age":
-        bot.edit_message_text("🍼 **راهنمای سنین:**\n• ۰ تا ۳ سال: تحریک حواس، ایمنی و تقویت عضلات\n• ۳ تا ۶ سال: تقویت خلاقیت و بازی‌های اجتماعی\n• ۶ سال به بالا: بازی‌های فکری، ورزشی و چالش‌های علمی", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=types.InlineKeyboardMarkup().add(types.InlineKeyboardButton("🔙 برگشت", callback_data="back_to_main")), parse_mode="Markdown")
+        text = (
+            "👶 راهنمای جامع انتخاب هدیه بر اساس سن در کادوچی:\n\n"
+            "🍼 ۰ تا ۱ سال: تمرکز بر تحریک حواس، ایمنی، دندان‌گیر و چراغ‌خواب‌های آرامش‌بخش\n"
+            "🧸 ۱ تا ۳ سال: تقویت عضلات دست، تعادل، برج‌های هوش و ماشین‌های نشکن\n"
+            "🎨 ۳ تا ۶ سال: تقویت خلاقیت، بازی‌های وانمودی، پازل‌های چوبی و قصه‌پردازی\n"
+            "🚀 ۶ سال به بالا: بازی‌های فکری استراتژیک، لگو، دست‌ورزی و ابزارهای مهارتی"
+        )
+        kb = types.InlineKeyboardMarkup()
+        kb.add(types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main"))
+        bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
 
+    # دکمه درباره کادوچی
     elif data == "about":
-        bot.edit_message_text("ℹ️ **درباره کادوچی:**\nکادوچی، سامانه هوشمند خرید هدیه کودک و نوجوان با بهترین قیمت و ارسال سریع ❤️", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=types.InlineKeyboardMarkup().add(types.InlineKeyboardButton("🔙 برگشت", callback_data="back_to_main")), parse_mode="Markdown")
+        text = (
+            "ℹ️ درباره کادوچی:\n\n"
+            "کادوچی، سامانه هوشمند خرید هدیه کودک و نوجوان با بهترین قیمت، بسته‌بندی کادویی شیک رایگان و ارسال سریع به سراسر ایران است ❤️"
+        )
+        kb = types.InlineKeyboardMarkup()
+        kb.add(types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main"))
+        bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
 
+    # دکمه پشتیبانی و سفارش
     elif data == "support":
-        bot.edit_message_text("📞 **راه‌های ارتباطی:**\n\n👤 آیدی ادمین: @kadoochi_admin\n☎️ تلفن: 02833992514\nمنتظر پیام قشنگت هستیم! 🌸", chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=types.InlineKeyboardMarkup().add(types.InlineKeyboardButton("🔙 برگشت", callback_data="back_to_main")), parse_mode="Markdown")
+        text = (
+            "📞 راه‌های ارتباطی با کادوچی:\n\n"
+            "👤 آیدی ادمین پشتیبانی و ثبت سفارش:\n@kadoochi_admin\n\n"
+            "☎️ تلفن تماس: 02833992514\n\n"
+            "مشتاقانه منتظر پیام قشنگت هستیم! 🌸"
+        )
+        kb = types.InlineKeyboardMarkup()
+        kb.add(types.InlineKeyboardButton("🔙 بازگشت به منوی اصلی", callback_data="back_to_main"))
+        bot.edit_message_text(text, chat_id=call.message.chat.id, message_id=call.message.message_id, reply_markup=kb)
+
+# پاسخ متنی معمولی
+@bot.message_handler(func=lambda message: True)
+def echo_all(message):
+    text = (
+        "سلام دوست خوبم! 🌸\n"
+        "برای انتخاب سریع و راحت کادو، لطفاً از دکمه‌های زیر استفاده کن یا دستور /start رو ارسال کن."
+    )
+    bot.reply_to(message, text, reply_markup=main_menu_keyboard())
 
 if __name__ == '__main__':
+    # روشن کردن سرور پورت برای رندر
+    threading.Thread(target=run_health_server, daemon=True).start()
     print("Bot is running...")
     bot.infinity_polling(skip_pending=True)
